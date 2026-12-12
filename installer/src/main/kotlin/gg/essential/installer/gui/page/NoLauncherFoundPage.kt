@@ -42,7 +42,7 @@ object NoLauncherFoundPage : InstallerPage() {
             ) {
                 column(Arrangement.spacedBy(8f), horizontalAlignment = Alignment.Start) {
                     for (type in Launchers.supportedTypes) {
-                        installerText("  •  ${type.displayName}", Modifier.color(InstallerPalette.PAGE_TEXT))
+                        installerText("  •  ${type.displayName}", Modifier.color(InstallerPalette.TEXT_DARK))
                     }
                 }
             }

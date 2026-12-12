@@ -42,6 +42,7 @@ object UninstallOldInstallerPage : InstallerPage(backButtonOverride = stateOf(fa
                 Do you want to remove it?
             """,
             modifier = Modifier.alignTopLeft(50f, 50f),
+            titleModifier = Modifier.color(InstallerPalette.TEXT_WARNING)
         )
         row(Modifier.alignBottomLeft(50f, 50f), Arrangement.spacedBy(16f)) {
             textButton("Remove Old Installer", 214f, 48f, ButtonStyle.BLUE) {

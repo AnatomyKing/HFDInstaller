@@ -60,7 +60,7 @@ fun LayoutScope.titleText(text: State<String>, modifier: Modifier = Modifier, ce
         .constrain {
             width = width.coerceAtMost(100.percent)
         }
-    component(Modifier.titleFont().color(InstallerPalette.INK).then(modifier))
+    component(Modifier.titleFont().color(InstallerPalette.TEXT).then(modifier))
     return component
 }
 

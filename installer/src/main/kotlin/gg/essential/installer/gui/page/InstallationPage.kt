@@ -285,7 +285,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
                         to keep your Minecraft Launcher 
                         installations from overlapping.
                     """.trimIndent(),
-                        Modifier.textFont().color(InstallerPalette.PAGE_TEXT),
+                        Modifier.textFont().color(InstallerPalette.TEXT_GREEN),
                         shadow = false
                     )
                 }
@@ -299,7 +299,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
             if (existingInstallation != null) {
                 bind(warningMessageState) { warningMessage ->
                     if (warningMessage.isNotBlank()) {
-                        box(Modifier.fillWidth().childBasedHeight(10f).color(InstallerPalette.WARNING_MESSAGE_BACKGROUND)) {
+                        box(Modifier.fillWidth().childBasedHeight(10f).color(InstallerPalette.WARNING_MESSAGE_BACKGROUND).effect { DropShadowBlurEffect() }) {
                             installerWrappedText(warningMessage, Modifier.color(InstallerPalette.TEXT_WARNING), centered = true)
                         }
                     }
@@ -464,7 +464,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
 
     private fun LayoutScope.namedOption(name: String, block: LayoutScope.() -> Unit = {}): UIComponent {
         return column(Modifier.fillWidth(), Arrangement.spacedBy(16f), Alignment.Start) {
-            installerBoldText(name, Modifier.color(InstallerPalette.PAGE_TEXT))
+            installerBoldText(name, Modifier.color(InstallerPalette.TEXT))
             block()
         }
     }
@@ -504,7 +504,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
                 val build = modloader.getBestModloaderVersion(mcVersion())()
                 if (build == null) modloader.type.displayName else "${modloader.type.displayName} ${build.full}"
             }
-            installerText(label, Modifier.whenTrue(disabled, Modifier.color(InstallerPalette.TEXT_DARKER), Modifier.color(InstallerPalette.PAGE_TEXT)))
+            installerText(label, Modifier.whenTrue(disabled, Modifier.color(InstallerPalette.TEXT_DARKER), Modifier.color(InstallerPalette.TEXT_DARK)))
         }.onLeftClick {
             if (disabled.getUntracked()) return@onLeftClick
             selectedModloader.set(modloader)

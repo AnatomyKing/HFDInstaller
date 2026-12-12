@@ -24,14 +24,14 @@ import java.awt.Color
 object InstallerPalette {
 
     // Base colors
-    val BACKGROUND = Color(0xBD5E2E)
-    val INK = Color(0x3F1919)
+    private val ORANGE = Color(0xBD5E2E)
+    private val INK = Color(0x3F1919)
     private val GOLD = Color(0xFAC84A)
     private val COCOA = Color(0x602A1F)
 
     // Buttons
-    val BLUE_BUTTON = GOLD
-    val BLUE_BUTTON_HIGHLIGHT = Color(0xFFDA75)
+    val BLUE_BUTTON = INK
+    val BLUE_BUTTON_HIGHLIGHT = Color(0x7E3B23)
     val BLUE_BUTTON_DISABLED = Color(0x2B1616)
 
     val PURPLE_BUTTON = Color(0x5865F2)
@@ -42,7 +42,6 @@ object InstallerPalette {
     val GRAY_BUTTON_DISABLED = BLUE_BUTTON_DISABLED
 
     // Text
-    val PAGE_TEXT = Color(0x150606)
     val TEXT = GOLD
     val TEXT_DARK = Color(0xFFF0D8)
     val TEXT_DARKER = COCOA
@@ -59,13 +58,17 @@ object InstallerPalette {
     val TEXT_INPUT_BACKGROUND = INK
     val TEXT_INPUT_BACKGROUND_HIGHLIGHT = COCOA
 
-    val TEXT_BLUE = INK
+    val TEXT_GREEN = GOLD
+    val TEXT_BLUE = GOLD
 
     // Other
+    val BACKGROUND_GRADIENT_TOP = INK
+    val BACKGROUND_GRADIENT_BOTTOM = ORANGE
+
     val TOOLTIP = Color(0x351414)
 
-    val SCROLL_GRADIENT_TOP = BACKGROUND
-    val SCROLL_GRADIENT_BOTTOM = BACKGROUND
+    val SCROLL_GRADIENT_TOP = BACKGROUND_GRADIENT_TOP
+    val SCROLL_GRADIENT_BOTTOM = BACKGROUND_GRADIENT_BOTTOM
 
     val SCROLLBAR = INK
     val SCROLLBAR_HOVER = GOLD
@@ -82,9 +85,9 @@ object InstallerPalette {
 
     val RADIAL_SELECTOR = COCOA
     val RADIAL_SELECTOR_HOVER = GOLD
-    val RADIAL_SELECTOR_SELECTED = INK
+    val RADIAL_SELECTOR_SELECTED = GOLD
     val RADIAL_SELECTOR_DISABLED = COCOA
-    val RADIAL_SELECTOR_INNER = GOLD
+    val RADIAL_SELECTOR_INNER = INK
 
     val WARNING_MESSAGE_BACKGROUND = INK
 

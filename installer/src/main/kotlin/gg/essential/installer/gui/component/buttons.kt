@@ -41,7 +41,7 @@ fun LayoutScope.textButton(text: State<String>, style: State<ButtonStyle>, modif
                 .hoverColor(stateBy { if (disabled()) style().textColorDisabled else style().textColorHovered })
         )
     }.onLeftClick {
-        onClick()
+        if (!disabled.getUntracked()) onClick()
     }
 
 fun LayoutScope.button(width: Float, height: Float, style: ButtonStyle, modifier: Modifier = Modifier, disabled: Boolean = false, block: LayoutScope.() -> Unit = {}) =
@@ -59,6 +59,7 @@ fun LayoutScope.button(style: State<ButtonStyle>, modifier: Modifier = Modifier,
         Modifier
             .color(stateBy { if (disabled()) style().colorDisabled else style().color })
             .hoverColor(stateBy { if (disabled()) style().colorDisabled else style().colorHovered })
+            .effect { DropShadowBlurEffect() }
             .hoverScope() then modifier,
         block
     )
@@ -74,7 +75,7 @@ data class ButtonStyle(
 
     companion object {
         val GRAY = ButtonStyle(InstallerPalette.GRAY_BUTTON, InstallerPalette.GRAY_BUTTON_HIGHLIGHT, InstallerPalette.GRAY_BUTTON_DISABLED)
-        val BLUE = GRAY
+        val BLUE = ButtonStyle(InstallerPalette.BLUE_BUTTON, InstallerPalette.BLUE_BUTTON_HIGHLIGHT, InstallerPalette.BLUE_BUTTON_DISABLED)
         val PURPLE = ButtonStyle(InstallerPalette.PURPLE_BUTTON, InstallerPalette.PURPLE_BUTTON_HIGHLIGHT, textColor = Color.WHITE)
     }
 

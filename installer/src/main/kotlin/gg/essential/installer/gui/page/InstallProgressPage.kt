@@ -71,7 +71,7 @@ class InstallProgressPage(
         }
 
         column(Modifier.fillWidth().alignBottomLeft(), Arrangement.spacedBy(12f), Alignment.Start) {
-            installerText(textState, Modifier.boldTextFont().color(InstallerPalette.PAGE_TEXT), shadow = false)
+            installerText(textState, Modifier.boldTextFont().color(InstallerPalette.TEXT_DARK), shadow = false)
             box(Modifier.fillWidth().height(16f).color(InstallerPalette.INSTALL_PROGRESS_BAR_BACKGROUND)) {
                 box(Modifier.progressBarWidth().fillHeight().alignHorizontal(Alignment.Start).color(InstallerPalette.INSTALL_PROGRESS_BAR))
             }

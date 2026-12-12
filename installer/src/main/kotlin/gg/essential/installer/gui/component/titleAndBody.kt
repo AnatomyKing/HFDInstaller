@@ -44,7 +44,7 @@ fun LayoutScope.titleAndBody(
         }
         column(Modifier.fillWidth(), Arrangement.spacedBy(extraBodySpacing), Alignment.Start) {
             if_(body.isNotEmpty()) {
-                installerWrappedText(body, Modifier.color(InstallerPalette.PAGE_TEXT), shadow = false)
+                installerWrappedText(body, Modifier.color(InstallerPalette.TEXT_DARK), shadow = false)
             }
             extraBody()
         }
