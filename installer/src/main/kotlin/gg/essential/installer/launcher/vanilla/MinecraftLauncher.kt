@@ -46,6 +46,7 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
@@ -69,7 +70,7 @@ import kotlin.io.path.div
  * This class handles the profile part, modloader installation is handled in each modloaders respective class.
  *
  * Since the vanilla launcher doesn't separate the game directories by default, which is effectively a must-have for mods.
- * That's why we create a new folder for the profile and link the folders an average user would expect to be "synced" (from not using separate game directories).
+ * That's why we create a separate game folder for each new profile.
  *
  * @param launcherPath The path to the Prism data folder
  */
@@ -105,6 +106,40 @@ class MinecraftLauncher(
         loadProfilesFile(false)
     }
 
+    fun managedInstallations() = installations.getUntracked().filter {
+        it.id.startsWith("$BRAND-installer-") && it.data.type == "custom" &&
+            it.data.lastVersionId.startsWith("neoforge-") && it.data.lastVersionId.endsWith("-wrapper") &&
+            it.mcVersion != null && it.gameFolder.normalize().parent == launcherPath / "installations" &&
+            !it.name.startsWith("Debug - ")
+    }
+
+    internal suspend fun checkProfile(info: MinecraftInstallInfo) {
+        check(!type.isRunning.getUntracked()) { "Close ${type.displayName} before installing." }
+        check(loadProfilesFile(false)) { "Cannot read Minecraft Launcher profiles at $profilesFilePath." }
+        val folder = info.gameFolder.normalize()
+        check(folder == info.gameFolder && folder.isAbsolute && folder.parent == launcherPath / "installations")
+        for (path in listOf(folder.parent, folder, folder / "mods")) {
+            check(!Files.isSymbolicLink(path) && (Files.notExists(path) || path.toRealPath() == path)) {
+                "Cannot safely install into a linked directory: $path"
+            }
+        }
+        check(profilesFile.getUntracked().profiles.none { (id, data) ->
+            if (id == info.id || data.gameDir.isNullOrBlank()) return@none false
+            val other = launcherPath.fileSystem.getPath(data.gameDir).normalize()
+            other == folder || (Files.exists(folder) && Files.exists(other) && Files.isSameFile(other, folder))
+        }) { "Another Minecraft installation shares $folder." }
+        val managed = managedInstallations()
+        if (info is MinecraftInstallInfo.Edit) {
+            val current = managed.singleOrNull { it.id == info.id }
+            check(current != null && current.data == info.existingInstallation.data && !info.updateGameFolder) {
+                "The selected $BRAND profile changed. Reopen the installer."
+            }
+            check(info.mcVersion >= requireNotNull(current.mcVersion)) { "Use the newer $BRAND installer." }
+        } else {
+            check(managed.isEmpty()) { "A $BRAND profile already exists. Reopen the installer to update it." }
+        }
+    }
+
     override fun getNewGameDataFolder(name: String): Path {
         return appendInstallNameToPath(launcherPath / "installations", name)
     }
@@ -138,7 +173,9 @@ class MinecraftLauncher(
             existingInstallation = installation,
             newMCVersion = if (mcVersion != installation.mcVersion) mcVersion else null,
             newModloader = if (modloader.type != installation.modloaderInfo.type) modloader else null,
-            newModloaderVersion = if (modloaderVersion != installation.modloaderInfo.version) modloaderVersion else null,
+            newModloaderVersion = modloaderVersion.takeIf {
+                modloader.getMinecraftVersionProfileId(mcVersion, it) != installation.data.lastVersionId
+            },
             // Move if the current folder is the launcher folder (eg. default folder)
             newGameFolder = if (installation.gameFolder.toAbsolutePath() == launcherPath.toAbsolutePath()) getNewGameDataFolder(name) else null,
         )
@@ -148,14 +185,17 @@ class MinecraftLauncher(
     override fun getNewInstallationInstallSteps(newInstallInfo: MinecraftInstallInfo.New): InstallSteps {
         return InstallSteps(
             prepareStep = installationStep(prepareStepName) {
-                loadProfilesFile(true) // load the file again, can't hurt
+                checkProfile(newInstallInfo)
+                check(Files.notExists(newInstallInfo.gameFolder)) { "Installation directory is already in use." }
             },
             installStep = installationStep<Unit, Unit>(installStepName) {
+                checkProfile(newInstallInfo)
                 if (profilesFile.getUntracked().profiles.containsKey(newInstallInfo.id)) {
                     Logging.logger.error("Installation with id ${newInstallInfo.id} already exists in $profilesFilePath!")
                     Logging.logger.error(profilesFileContents)
                     throw IOException("Installation with id ${newInstallInfo.id} already exists in $profilesFilePath!")
                 }
+                newInstallInfo.gameFolder.createDirectories()
                 var icon = "Furnace"
                 val iconBytes = javaClass.getResourceAsStream("/icons/mod.png").use { it?.readBytes() }
                 if (iconBytes != null) {
@@ -178,19 +218,8 @@ class MinecraftLauncher(
                 val newProfilesFileJsonObject = profilesFileJsonObject.set("profiles", profilesJsonObject)
                 writeProfilesFile(newProfilesFileJsonObject)
             }.then(installStepName) {
-                // folders to link
-                val toLink = listOf("saves", "screenshots", "resourcepacks")
                 // files to copy
                 val toCopy = listOf("servers.dat", "options.txt")
-                newInstallInfo.gameFolder.createDirectories()
-                logger.debug("Created game folder or ensured it exists: {}", newInstallInfo.gameFolder)
-                for (name in toLink) {
-                    val originalPath = launcherPath / name
-                    val newPath = newInstallInfo.gameFolder / name
-                    originalPath.createDirectories()
-                    logger.debug("Created $name or ensured it exists: {}", originalPath)
-                    Platform.current().createLink(newPath, originalPath)
-                }
                 for (name in toCopy) {
                     val originalPath = launcherPath / name
                     val newPath = newInstallInfo.gameFolder / name
@@ -211,14 +240,10 @@ class MinecraftLauncher(
     override fun getEditInstallationInstallSteps(editInstallInfo: MinecraftInstallInfo.Edit): InstallSteps {
         return InstallSteps(
             prepareStep = installationStep(prepareStepName) {
-                loadProfilesFile(true) // load the file again, can't hurt
+                checkProfile(editInstallInfo)
             },
             installStep = installationStep<Unit, Unit>(installStepName) {
-                if (!profilesFile.getUntracked().profiles.containsKey(editInstallInfo.id)) {
-                    Logging.logger.error("Installation with id ${editInstallInfo.id} doesn't exists in $profilesFilePath!")
-                    Logging.logger.error(profilesFileContents)
-                    throw IOException("Installation with id ${editInstallInfo.id} doesn't exists in $profilesFilePath!")
-                }
+                checkProfile(editInstallInfo)
 
                 // Edit the relevant info
                 var profilesJsonObject = profilesFileJsonObject["profiles"]?.jsonObject
@@ -348,17 +373,27 @@ class MinecraftLauncher(
     private suspend fun writeProfilesFile(jsonObject: JsonObject) {
         logger.debug("Writing profiles file!")
         withContext(Dispatchers.IO) {
+            val contents = json.encodeToString(jsonObject)
+            val profilesFileObject = json.decodeFromJsonElement<ProfilesFile>(jsonObject)
+            val temp = Files.createTempFile(profilesFilePath.parent, "launcher_profiles-", ".tmp")
             try {
+                Files.write(temp, contents.toByteArray(), StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
+                if (!Files.readAllBytes(profilesFilePath).contentEquals(profilesFileContents.toByteArray())) {
+                    throw IOException("Minecraft Launcher profiles changed during installation. Close the launcher and try again.")
+                }
+                try {
+                    Files.move(temp, profilesFilePath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (e: AtomicMoveNotSupportedException) {
+                    Files.move(temp, profilesFilePath, StandardCopyOption.REPLACE_EXISTING)
+                }
                 profilesFileJsonObject = jsonObject
-                profilesFileContents = json.encodeToString(profilesFileJsonObject)
-                logger.debug("New profiles file contents:\n{}", profilesFileContents)
-                val profilesFileObject = json.decodeFromJsonElement<ProfilesFile>(profilesFileJsonObject)
+                profilesFileContents = contents
                 profilesFile.set(profilesFileObject)
-                Files.write(profilesFilePath, profilesFileContents.toByteArray(), StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
             } catch (e: Exception) {
                 Logging.logger.error("Error writing profiles to $profilesFilePath!", e)
-                Logging.logger.error(profilesFileContents)
-                this@MinecraftLauncher.profilesFile.set(ProfilesFile(emptyMap()))
+                throw e
+            } finally {
+                Files.deleteIfExists(temp)
             }
         }
     }
@@ -406,5 +441,3 @@ class MinecraftLauncher(
     }
 
 }
-
-

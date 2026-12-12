@@ -58,6 +58,9 @@ abstract class Modloader(val type: ModloaderType) {
             // If we have a pinned version, and we can match it to a known version, use that one
             // This updates the version regardless of the current one.
             if (pinnedVersion != null) {
+                if (type == ModloaderType.NEOFORGE) {
+                    return@map versions.versions.firstOrNull { it.full == pinnedVersion }
+                }
                 val version = versions.versions.find { it.isMatch(pinnedVersion) }
                 if (version != null) {
                     return@map version

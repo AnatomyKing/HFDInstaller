@@ -59,7 +59,6 @@ fun LayoutScope.button(style: State<ButtonStyle>, modifier: Modifier = Modifier,
         Modifier
             .color(stateBy { if (disabled()) style().colorDisabled else style().color })
             .hoverColor(stateBy { if (disabled()) style().colorDisabled else style().colorHovered })
-            .effect { DropShadowBlurEffect() }
             .hoverScope() then modifier,
         block
     )
@@ -75,8 +74,8 @@ data class ButtonStyle(
 
     companion object {
         val GRAY = ButtonStyle(InstallerPalette.GRAY_BUTTON, InstallerPalette.GRAY_BUTTON_HIGHLIGHT, InstallerPalette.GRAY_BUTTON_DISABLED)
-        val BLUE = ButtonStyle(InstallerPalette.BLUE_BUTTON, InstallerPalette.BLUE_BUTTON_HIGHLIGHT, InstallerPalette.BLUE_BUTTON_DISABLED)
-        val PURPLE = ButtonStyle(InstallerPalette.PURPLE_BUTTON, InstallerPalette.PURPLE_BUTTON_HIGHLIGHT)
+        val BLUE = GRAY
+        val PURPLE = ButtonStyle(InstallerPalette.PURPLE_BUTTON, InstallerPalette.PURPLE_BUTTON_HIGHLIGHT, textColor = Color.WHITE)
     }
 
 }

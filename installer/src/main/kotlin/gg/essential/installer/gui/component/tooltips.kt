@@ -74,7 +74,7 @@ fun Modifier.tooltip(
     return@then createAndPositionTooltip(position, padding, windowPadding) {
         bind(width) { w ->
             if (w < 0) {
-                box(Modifier.childBasedSize(10f).color(InstallerPalette.TOOLTIP).effect { DropShadowBlurEffect() } then modifier) {
+                box(Modifier.childBasedSize(10f).color(InstallerPalette.TOOLTIP) then modifier) {
                     installerText(
                         text,
                         Modifier.textFont().color(InstallerPalette.TEXT_DARK) then textModifier,
@@ -82,7 +82,7 @@ fun Modifier.tooltip(
                     )
                 }
             } else {
-                box(Modifier.width(w).childBasedHeight(10f).color(InstallerPalette.TOOLTIP).effect { DropShadowBlurEffect() }  then modifier) {
+                box(Modifier.width(w).childBasedHeight(10f).color(InstallerPalette.TOOLTIP) then modifier) {
                     installerWrappedText(
                         text,
                         Modifier.textFont().fillWidth(padding = 5f).color(InstallerPalette.TEXT_DARK)then textModifier,
@@ -103,7 +103,7 @@ fun Modifier.tooltip(
     layout: LayoutScope.() -> Unit,
 ) = this then {
     return@then createAndPositionTooltip(position, padding, windowPadding) {
-        box(Modifier.childBasedSize(10f).color(InstallerPalette.TOOLTIP).effect { DropShadowBlurEffect() } then modifier) {
+        box(Modifier.childBasedSize(10f).color(InstallerPalette.TOOLTIP) then modifier) {
             layout()
         }
     }

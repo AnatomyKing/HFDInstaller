@@ -124,22 +124,49 @@ sealed interface ModVersionProvider {
      */
     @Serializable
     @SerialName("modrinth")
-    class Modrinth(private val projectSlugOrId: String, private val featuredOnly: Boolean = false) : ModVersionProvider {
+    class Modrinth(val projectSlugOrId: String, private val featuredOnly: Boolean = false) : ModVersionProvider {
 
         @Transient
         override val type = "modrinth"
         @Transient
         override val logger: Logger = LoggerFactory.getLogger("Modrinth Mod Version Provider ($projectSlugOrId)")
 
+        private suspend fun getVersions(gameVersions: List<MCVersion> = emptyList(), loader: String? = null): List<Version> {
+            val response = HttpManager.httpGet("https://api.modrinth.com/v2/project/$projectSlugOrId/version") {
+                url.parameters.append("include_changelog", "false")
+                if (gameVersions.isNotEmpty()) url.parameters.append("game_versions", gameVersions.joinToString(",", "[", "]") { "\"$it\"" })
+                if (loader != null) url.parameters.append("loaders", "[\"$loader\"]")
+            }
+            check(response.status.isSuccess()) { "Modrinth returned ${response.status} for $projectSlugOrId" }
+            return response.decode<List<Version>>(snakeCaseJson)
+        }
+
+        class Selection(val download: DownloadInfo, val knownFiles: Map<String, List<String>>)
+
+        suspend fun resolve(mcVersion: MCVersion, modloader: ModloaderType, previous: MCVersion?): Selection {
+            val loader = modloader.name.lowercase()
+            val versions = getVersions(listOfNotNull(mcVersion, previous).distinct(), loader).filter { loader in it.loaders }
+            val compatible = versions.filter {
+                mcVersion.toString() in it.gameVersions && it.versionType != VersionType.ALPHA && (!featuredOnly || it.featured)
+            }
+            val version = compatible.maxWithOrNull(compareBy<Version> { it.versionType == VersionType.RELEASE }.thenBy { it.datePublished })
+                ?: error("No compatible $projectSlugOrId version for $mcVersion $loader")
+            val file = version.toModVersion().downloadInfo
+            require(file.name.matches(Regex("""[a-zA-Z0-9_-][a-zA-Z0-9._+() -]*\.jar"""))) { "Invalid mod filename: ${file.name}" }
+            require(file.endpoint.primaryURL.startsWith("https://cdn.modrinth.com/data/")) { "Invalid Modrinth download URL" }
+            logger.info("Selected ${file.name} for $mcVersion $loader")
+            val known = versions.mapNotNull { it.primaryFile }.groupBy({ it.filename.lowercase() }, { it.hashes.sha512 })
+            return Selection(file, known)
+        }
 
         override suspend fun getAvailableModVersions(): Map<MCVersion, Map<ModloaderType, ModVersions?>> {
             return withContext(Dispatchers.IO) {
                 logger.info("Fetching mod versions from Modrinth, project id/slug $projectSlugOrId!")
-                val response = HttpManager.httpGet("https://api.modrinth.com/v2/project/$projectSlugOrId/version")
-                val versions = response.decode<List<Version>>(snakeCaseJson)
+                val versions = getVersions()
                 val mcVersionToModloaderMap = mutableMapOf<MCVersion, MutableMap<ModloaderType, MutableList<Version>>>()
                 for (version in versions) {
-                    for (mcVersion in version.gameVersions) {
+                    for (gameVersion in version.gameVersions) {
+                        val mcVersion = MCVersion.fromString(gameVersion, ignoreKnownVersions = true) ?: continue
                         val modloaderToModVersionMap = mcVersionToModloaderMap.getOrPut(mcVersion) { mutableMapOf() }
                         for (loader in version.loaders) {
                             val modloaderType: ModloaderType
@@ -175,7 +202,7 @@ sealed interface ModVersionProvider {
         private data class Version(
             val name: String,
             val versionNumber: String,
-            val gameVersions: List<MCVersion>,
+            val gameVersions: List<String>,
             val versionType: VersionType,
             val loaders: List<String>,
             val featured: Boolean,
@@ -183,10 +210,12 @@ sealed interface ModVersionProvider {
             val datePublished: Instant,
             val files: List<VersionFile>,
         ) {
+            val primaryFile get() = files.firstOrNull { it.primary } ?: files.firstOrNull()
+
             fun toModVersion() = ModVersion(
                 id,
                 versionNumber,
-                (files.firstOrNull { it.primary } ?: files.first()).let { DownloadInfo(BRAND, it.url, it.size, DownloadInfo.Checksums(sha512 = it.hashes.sha512, sha1 = it.hashes.sha1)) }
+                requireNotNull(primaryFile).let { DownloadInfo(it.filename, it.url, it.size, DownloadInfo.Checksums(sha512 = it.hashes.sha512, sha1 = it.hashes.sha1)) }
             )
         }
 

@@ -41,17 +41,17 @@ fun Modifier.font(fontProvider: FontProvider): Modifier = then {
 }
 
 
-fun Modifier.startPageTitleFont() = titleFont(40f)
+fun Modifier.startPageTitleFont() = titleFont(36f)
 
-fun Modifier.startPageButtonFont() = titleFont(14f)
+fun Modifier.startPageButtonFont() = boldTextFont()
 
 // Some magic numbers, to ensure the line height fits the actual text size in pixels snugly on top and bottom.
 // This makes it much easier to follow the design spec, without having to account for unexpected padding on the top and bottom of text bounding boxes
 fun Modifier.titleFont(size: Float = 38f) = font(NvgFont(Fonts.TITLE_FONT, size, size*0.625f, 0f))
 
-fun Modifier.textFont(size: Float = 16f) = font(NvgFont(Fonts.GEIST_REGULAR, size, size*0.6875f, 0f))
+fun Modifier.textFont(size: Float = 16f) = font(NvgFont(Fonts.OXANIUM_MEDIUM, size, size*0.6875f, 0f))
 
-fun Modifier.boldTextFont(size: Float = 16f) = font(NvgFont(Fonts.GEIST_SEMIBOLD, size, size*0.6875f, 0f))
+fun Modifier.boldTextFont(size: Float = 16f) = font(NvgFont(Fonts.OXANIUM_SEMIBOLD, size, size*0.6875f, 0f))
 
 fun LayoutScope.titleText(text: String, modifier: Modifier = Modifier, centered: Boolean = false) = titleText(stateOf(text), modifier, centered)
 
@@ -60,7 +60,7 @@ fun LayoutScope.titleText(text: State<String>, modifier: Modifier = Modifier, ce
         .constrain {
             width = width.coerceAtMost(100.percent)
         }
-    component(Modifier.titleFont().color(InstallerPalette.TEXT).then(modifier))
+    component(Modifier.titleFont().color(InstallerPalette.INK).then(modifier))
     return component
 }
 

@@ -59,7 +59,7 @@ application {
 
 tasks.processResources {
     filesMatching("**/*.json") {
-        expand("version" to project.version)
+        if (!path.startsWith("profile/")) expand("version" to project.version)
     }
 }
 

@@ -1,6 +1,7 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="Run Installer (Windows)" type="Application" factoryName="Application">
-    <option name="ALTERNATIVE_JRE_PATH" value="Kotlin SDK" />
+    <option name="ALTERNATIVE_JRE_PATH" value="temurin-1.8" />
+    <option name="ALTERNATIVE_JRE_PATH_ENABLED" value="true" />
     <option name="MAIN_CLASS_NAME" value="gg.essential.installer.MainKt" />
     <module name="installer.main" />
     <option name="VM_PARAMETERS" value="-Dinstaller.debug=true" />

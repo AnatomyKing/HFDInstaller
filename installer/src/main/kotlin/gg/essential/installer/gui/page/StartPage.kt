@@ -31,10 +31,10 @@ object StartPage : InstallerPage(backButtonOverride = stateOf(false)) {
 
     override fun LayoutScope.layoutPage() {
         column(Modifier.alignVertical(Alignment.Start(131f)), Arrangement.spacedBy(32f)) {
-            val title = InstallerUIWrappedText(BasicState("Install\nThe Best way\nto play Minecraft.".uppercase()), BasicState(false), centered = true, trimText = false, lineSpacing = 36f)
-            title(Modifier.width(610f).startPageTitleFont().color(InstallerPalette.TEXT))
+            val title = InstallerUIWrappedText(BasicState("Install\nHarambe Final Destination.\n".uppercase().uppercase()), BasicState(false), centered = true, trimText = false, lineSpacing = 36f)
+            title(Modifier.width(610f).startPageTitleFont().color(InstallerPalette.INK))
             button(320f, 55f, ButtonStyle.BLUE) {
-                installerText("Get Started".uppercase(), Modifier.startPageButtonFont().alignBoth(Alignment.Center(true)))
+                installerText("Get Started".uppercase(), Modifier.startPageButtonFont().color(ButtonStyle.BLUE.textColor).alignBoth(Alignment.Center(true)))
             }.onLeftClick {
                 if (PageHandler.current.getUntracked() != this@StartPage) {
                     return@onLeftClick

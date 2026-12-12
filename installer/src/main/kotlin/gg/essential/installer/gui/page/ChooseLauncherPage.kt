@@ -28,7 +28,7 @@ import gg.essential.installer.isDebug
 import gg.essential.installer.launcher.Launcher
 import gg.essential.installer.launcher.LauncherType
 import gg.essential.installer.launcher.Launchers
-import gg.essential.installer.metadata.BRAND
+import gg.essential.installer.launcher.vanilla.MinecraftLauncher
 import java.awt.Color
 
 /**
@@ -80,12 +80,12 @@ object ChooseLauncherPage : InstallerPage(stateOf(isDebug())) {
                 installerBoldText(launcherType.displayName, Modifier.color(InstallerPalette.TEXT.withAlpha(alpha)))
             }
         }.onLeftClick {
-            val launcher = result.getOrNull() ?: return@onLeftClick
-            // If there are no installations to edit, skip directly to new installation page
-            if (launcher.installations.getUntracked().isEmpty()) {
-                PageHandler.navigateTo(InstallationPage(launcher))
+            val launcher = result.getOrNull() as? MinecraftLauncher ?: return@onLeftClick
+            val profiles = launcher.managedInstallations()
+            if (profiles.size > 1) {
+                PageHandler.navigateTo(ChooseInstallationPage(launcher, profiles))
             } else {
-                PageHandler.navigateTo(ChooseInstallationPage(launcher))
+                PageHandler.navigateTo(InstallationPage(launcher, profiles.singleOrNull()))
             }
         }
     }

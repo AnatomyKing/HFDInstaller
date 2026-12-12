@@ -37,6 +37,7 @@ import gg.essential.installer.gui.component.*
 import gg.essential.installer.gui.component.text.*
 import gg.essential.installer.install.InstallSteps
 import gg.essential.installer.install.start
+import gg.essential.installer.isNoModInstallMode
 import gg.essential.installer.launchInMainCoroutineScope
 import gg.essential.installer.launcher.InstallInfo
 import gg.essential.installer.launcher.Installation
@@ -69,7 +70,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
     private val textInput = UITextInput("", true, maxLength = 50)
 
     // overridden in constructor, but initialized here because of other states that use them
-    private val name = mutableStateOf("")
+    private val name = mutableStateOf(if (ModManager.usesFixedProfile) BRAND else "")
     private val mcVersion = mutableStateOf(MCVersion(1, 0, 0))
     private val selectedModloader = mutableStateOf<Modloader?>(null)
 
@@ -97,7 +98,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
     }
 
     private val modloaderVersion = memo {
-        resolvedModloader()?.getBestModloaderVersion(mcVersion(), existingInstallation?.modloaderInfo?.version)?.invoke() ?: ModloaderVersion("", "")
+        resolvedModloader()?.getBestModloaderVersion(mcVersion())?.invoke() ?: ModloaderVersion("", "")
     }
 
     private val modVersion: State<ModVersion?> = memo {
@@ -140,7 +141,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
             downgradeVersion -> "Downgrading version might corrupt your\nworlds and cause mods not to load"
             upgradeVersion -> "Upgrading version might cause\nmods not to load"
             updateModloader -> "Switching modloader will cause the\ninstalled mods not to load"
-            updateModloaderVersion -> "Currently installed modloader does not\nsupport $BRAND and will be updated\nto the latest recommended version."
+            updateModloaderVersion && editInfo.modloaderVersion.full.isNotBlank() -> "Updating ${editInfo.modloader.type.displayName} to ${editInfo.modloaderVersion.full}"
             else -> ""
         }
     }
@@ -160,7 +161,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
     private val errorMessageState: State<Pair<(LayoutScope.() -> Unit)?, Boolean?>> = memo {
         val version = mcVersion()
         val modloader = resolvedModloader()
-        val inputError = textInputErrorMessageState()
+        val inputError = if (ModManager.usesFixedProfile) "" else textInputErrorMessageState()
         val isLauncherRunning = launcher.type.isRunning()
         // Hide the tooltip if we are not on the current screen
         val isCurrentScreen = PageHandler.current() === this@InstallationPage
@@ -170,9 +171,14 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
                 layout to isCurrentScreen
             }
 
-            modloader.availableVersions.invoke()[version] == null -> {
-                val layout: LayoutScope.() -> Unit = { installerText("${modloader.type.displayName} is not supported on this Minecraft Version", Modifier.color(InstallerPalette.TEXT_WARNING)) }
+            modloaderVersion().full.isBlank() -> {
+                val layout: LayoutScope.() -> Unit = { installerText("No matching ${modloader.type.displayName} build for $version", Modifier.color(InstallerPalette.TEXT_WARNING)) }
                 layout to null
+            }
+
+            existingInstallation?.mcVersion?.let { it > version } == true -> {
+                val layout: LayoutScope.() -> Unit = { installerText("Use a newer $BRAND installer", Modifier.color(InstallerPalette.TEXT_WARNING)) }
+                layout to isCurrentScreen
             }
 
             inputError.isNotEmpty() -> {
@@ -220,7 +226,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
                 Minecraft versions and modloaders.
                 """.trimIndent()
             )
-            buttonText = stateOf("Create & Install $BRAND")
+            buttonText = stateOf(if (isNoModInstallMode()) "Create installation" else "Create & Install $BRAND")
             mcVersion.set(ModManager.getSuggestedMCVersion().getUntracked())
             selectedModloader.set(ModManager.getSuggestedModloader().getUntracked())
             // We only care about this with new installs
@@ -230,6 +236,12 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
                     info?.let { name.set(it.defaultName) }
                 }
             }
+        } else if (ModManager.usesFixedProfile) {
+            title = stateOf("Update your\ninstallation.")
+            body = stateOf("Current: ${existingInstallation.versionString}\nFolder: ${existingInstallation.gameFolder.fileName}\n\nClose Minecraft and the launcher first.")
+            buttonText = stateOf("Update $BRAND")
+            mcVersion.set(ModManager.getSuggestedMCVersion().getUntracked())
+            selectedModloader.set(ModManager.getSuggestedModloader().getUntracked())
         } else {
             title = stateOf(
                 """
@@ -273,7 +285,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
                         to keep your Minecraft Launcher 
                         installations from overlapping.
                     """.trimIndent(),
-                        Modifier.textFont().color(InstallerPalette.TEXT_GREEN),
+                        Modifier.textFont().color(InstallerPalette.PAGE_TEXT),
                         shadow = false
                     )
                 }
@@ -287,7 +299,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
             if (existingInstallation != null) {
                 bind(warningMessageState) { warningMessage ->
                     if (warningMessage.isNotBlank()) {
-                        box(Modifier.fillWidth().childBasedHeight(10f).color(InstallerPalette.WARNING_MESSAGE_BACKGROUND).effect { DropShadowBlurEffect() }) {
+                        box(Modifier.fillWidth().childBasedHeight(10f).color(InstallerPalette.WARNING_MESSAGE_BACKGROUND)) {
                             installerWrappedText(warningMessage, Modifier.color(InstallerPalette.TEXT_WARNING), centered = true)
                         }
                     }
@@ -341,8 +353,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
         // Merge the steps into one
         val installStep = InstallSteps.merge(
             installInfo.modloader.getInstallSteps(installInfo),
-            launcherInstallSteps,
-            ModManager.getInstallSteps(installInfo),
+            ModManager.getInstallSteps(installInfo, launcherInstallSteps),
         ).convertToSingleInstallStep()
 
         // Start
@@ -366,6 +377,12 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
     private fun LayoutScope.installationInfo() {
         column(Modifier.width(320f).alignTopRight(), Arrangement.spacedBy(32f, FloatPosition.START)) {
             namedOption("Installation Name") {
+                if (ModManager.usesFixedProfile) {
+                    box(Modifier.fillWidth().height(48f).color(InstallerPalette.TEXT_INPUT_BACKGROUND)) {
+                        installerText(BRAND, Modifier.alignHorizontal(Alignment.Start(16f)).alignVertical(Alignment.Center).color(InstallerPalette.TEXT))
+                    }
+                    return@namedOption
+                }
                 textInput.cursorHeight = 16f
                 textInput.lineHeight = 16f
                 textInput.bindConstraints(textInputErrorMessageState.isNotEmpty()) { error ->
@@ -435,8 +452,10 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
             }
             namedOption("Modloader") {
                 row(Modifier.fillWidth(), Arrangement.spacedBy(26f, FloatPosition.START)) {
-                    for (modloader in Modloader.entries) {
-                        modloaderSelector(modloader)
+                    bind(ModManager.getAvailableModloaders(mcVersion)) { modloaders ->
+                        for (modloader in modloaders) {
+                            modloaderSelector(modloader)
+                        }
                     }
                 }
             }
@@ -445,7 +464,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
 
     private fun LayoutScope.namedOption(name: String, block: LayoutScope.() -> Unit = {}): UIComponent {
         return column(Modifier.fillWidth(), Arrangement.spacedBy(16f), Alignment.Start) {
-            installerBoldText(name, Modifier.color(InstallerPalette.TEXT))
+            installerBoldText(name, Modifier.color(InstallerPalette.PAGE_TEXT))
             block()
         }
     }
@@ -453,7 +472,7 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
     private fun LayoutScope.modloaderSelector(modloader: Modloader) {
         val errorMessageAndWidth = memo {
             when {
-                modloader.getBestModloaderVersion(mcVersion(), existingInstallation?.modloaderInfo?.version)() == null -> "${modloader.type.displayName} is not supported\non this Minecraft Version" to 226f
+                modloader.getBestModloaderVersion(mcVersion())() == null -> "${modloader.type.displayName} is not supported\non this Minecraft Version" to 226f
                 !ModManager.getAvailableModloaders(mcVersion)().contains(modloader) -> "$BRAND doesn't support ${modloader.type.displayName}\non this Minecraft Version" to 276f
                 else -> "" to 0f
             }
@@ -481,7 +500,11 @@ class InstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.
                     }
                 }
             }
-            installerText(modloader.type.displayName, Modifier.whenTrue(disabled, Modifier.color(InstallerPalette.TEXT_DARKER), Modifier.color(InstallerPalette.TEXT_DARK)))
+            val label = memo {
+                val build = modloader.getBestModloaderVersion(mcVersion())()
+                if (build == null) modloader.type.displayName else "${modloader.type.displayName} ${build.full}"
+            }
+            installerText(label, Modifier.whenTrue(disabled, Modifier.color(InstallerPalette.TEXT_DARKER), Modifier.color(InstallerPalette.PAGE_TEXT)))
         }.onLeftClick {
             if (disabled.getUntracked()) return@onLeftClick
             selectedModloader.set(modloader)

@@ -34,16 +34,16 @@ import kotlin.io.path.writeBytes
 object Fonts {
     private val nvgContext by lazy { NvgContext() }
 
-    val TITLE_FONT by lazy { NvgFontFace(nvgContext, Fonts::class.java.getResource("/fonts/TitleFont.ttf")!!.readBytes()) }
-    val GEIST_REGULAR by lazy { NvgFontFace(nvgContext, Fonts::class.java.getResource("/fonts/Geist-Regular.otf")!!.readBytes()) }
-    val GEIST_SEMIBOLD by lazy { NvgFontFace(nvgContext, Fonts::class.java.getResource("/fonts/Geist-SemiBold.otf")!!.readBytes()) }
+    val TITLE_FONT by lazy { NvgFontFace(nvgContext, Fonts::class.java.getResource("/fonts/HFDDisplay-Regular.ttf")!!.readBytes()) }
+    val OXANIUM_MEDIUM by lazy { NvgFontFace(nvgContext, Fonts::class.java.getResource("/fonts/Oxanium-Medium.ttf")!!.readBytes()) }
+    val OXANIUM_SEMIBOLD by lazy { NvgFontFace(nvgContext, Fonts::class.java.getResource("/fonts/Oxanium-SemiBold.ttf")!!.readBytes()) }
 
     fun initFonts() {
         // Get the values to load them
         nvgContext
         TITLE_FONT
-        GEIST_REGULAR
-        GEIST_SEMIBOLD
+        OXANIUM_MEDIUM
+        OXANIUM_SEMIBOLD
     }
 
     suspend fun loadFallback() {
@@ -68,8 +68,8 @@ object Fonts {
             launchInMainCoroutineScope {
                 val font = NvgFontFace(nvgContext, bytes)
                 TITLE_FONT.addFallback(font)
-                GEIST_REGULAR.addFallback(font)
-                GEIST_SEMIBOLD.addFallback(font)
+                OXANIUM_MEDIUM.addFallback(font)
+                OXANIUM_SEMIBOLD.addFallback(font)
             }
         } catch (e: Throwable) {
             logger.warn("Error when loading fallback font", e)

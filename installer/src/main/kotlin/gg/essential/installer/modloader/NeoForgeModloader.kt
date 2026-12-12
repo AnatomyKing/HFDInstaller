@@ -237,7 +237,7 @@ object NeoForgeModloader : Modloader(ModloaderType.NEOFORGE) {
                                     logger.debug("Copying {} from installer to {}", zipPath, target)
                                     Files.newOutputStream(target).use { zipFile.getInputStream(entry).copyTo(it) }
                                 } else if (!url.isNullOrBlank()) {
-                                    downloadRequest(DownloadInfo(name, url, size, DownloadInfo.Checksums(sha1 = sha1)), libraryDownloadPath).execute()
+                                    downloadRequest(DownloadInfo(name, url, size, DownloadInfo.Checksums(sha1 = sha1)), libraryDownloadPath).execute().getOrThrow()
                                 }
                             }
 
@@ -259,13 +259,13 @@ object NeoForgeModloader : Modloader(ModloaderType.NEOFORGE) {
                             libs.add(
                                 json.encodeToJsonElement(
                                     ModernMinecraftVersionProfile.Library(
-                                        name = "io.github.zekerzhayard:ForgeWrapper:prism-2024-02-29",
+                                        name = "io.github.zekerzhayard:ForgeWrapper:prism-2026-08-01",
                                         downloads = ModernMinecraftVersionProfile.Downloads(
                                             artifact = ModernMinecraftVersionProfile.Artifact(
                                                 path = null,
-                                                url = "https://files.prismlauncher.org/maven/io/github/zekerzhayard/ForgeWrapper/prism-2024-02-29/ForgeWrapper-prism-2024-02-29.jar",
-                                                size = 35483,
-                                                sha1 = "86c6791e32ac6478dabf9663f0ad19f8b6465dfe",
+                                                url = "https://files.prismlauncher.org/maven/io/github/zekerzhayard/ForgeWrapper/prism-2026-08-01/ForgeWrapper-prism-2026-08-01.jar",
+                                                size = 29800,
+                                                sha1 = "852b7e59748da1512d40e38407eadb1f0031a996",
                                             )
                                         )
                                     )

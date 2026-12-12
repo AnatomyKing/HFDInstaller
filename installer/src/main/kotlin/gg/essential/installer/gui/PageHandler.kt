@@ -78,11 +78,11 @@ object PageHandler {
     }
 
     fun createUninstallScreen() = LayoutDslScreen {
-        UninstallOldInstallerPage()
+        installerBackground { UninstallOldInstallerPage() }
     }
 
     fun createUpdateScreen() = LayoutDslScreen {
-        UpdateAvailablePage()
+        installerBackground { UpdateAvailablePage() }
     }
 
     fun createMainScreen() = LayoutDslScreen {
@@ -109,7 +109,7 @@ object PageHandler {
             }
 
         fun LayoutScope.paddedTextBox(block: LayoutScope.() -> Unit) =
-            box(Modifier.fillWidth(padding = textGradientWidth).alignHorizontal(Alignment.Start(textGradientWidth)).alignVertical(Alignment.Start), block)
+            box(Modifier.fillWidth(padding = textGradientWidth).alignHorizontal(Alignment.Start(textGradientWidth)).alignVertical(Alignment.Start(topPadding)), block)
 
         fun LayoutScope.textBox(block: LayoutScope.() -> Unit) =
             box(Modifier.fillWidth(0.55f).alignTopLeft(), block)
@@ -127,8 +127,8 @@ object PageHandler {
                 val currTBBox: UIComponent
                 val prevTBBox: UIComponent
                 // The gradient starts from the edges of the component, so we must expand the enclosing box accordingly and position it correctly so that text is where it should be
-                box(Modifier.fillWidth(0.55f)
-                    .alignHorizontal(Alignment.Start(sidePadding - textGradientWidth)).alignVertical(Alignment.Start(topPadding))
+                box(Modifier.fillWidth(0.55f).fillHeight()
+                    .alignHorizontal(Alignment.Start(sidePadding - textGradientWidth)).alignVertical(Alignment.Start)
                     .effect { LeftAndRightGradientFadeEffect(textGradientWidth.toDouble()) }.effect { ScissorEffect() }
                 ) {
                     // Compiler gets mad without ?.invoke(), even though `animateText` makes sure both are non-null

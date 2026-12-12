@@ -10,20 +10,20 @@
     ],
     "modVersionProviders": [
         {
-            "type": "url",
-            "versionURL": "https://api.essential.gg/v2/platforms",
-            "downloadInfoURL": "https://downloads.essential.gg/v1/mods/essential/essential-pinned"
+            "type": "modrinth",
+            "projectSlugOrId": "automodpack"
         }
     ],
     "modMetadataProviders": [
-        {
-            "type": "url",
-            "url": "https://mod-metadata.essential.gg/v2/mods/essential/installer/modloaders"
-        },
         {
             "type": "file",
             "path": "/mod-metadata.json"
         }
     ],
-    "modloaderMetadataProviders": []
+    "modloaderMetadataProviders": [
+        {
+            "type": "file",
+            "path": "/modloader-metadata.json"
+        }
+    ]
 }

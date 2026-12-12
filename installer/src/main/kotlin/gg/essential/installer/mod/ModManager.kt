@@ -17,35 +17,44 @@ package gg.essential.installer.mod
 
 import gg.essential.elementa.unstable.state.v2.State
 import gg.essential.elementa.unstable.state.v2.combinators.map
-import gg.essential.elementa.unstable.state.v2.filter
 import gg.essential.elementa.unstable.state.v2.memo
 import gg.essential.elementa.unstable.state.v2.mutableStateOf
 import gg.essential.elementa.unstable.state.v2.toListState
 import gg.essential.installer.download.util.DownloadInfo
 import gg.essential.installer.install.InstallSteps
+import gg.essential.installer.install.Installation
 import gg.essential.installer.install.downloadRequest
 import gg.essential.installer.install.installationStep
 import gg.essential.installer.isNoModInstallMode
 import gg.essential.installer.launcher.InstallInfo
+import gg.essential.installer.launcher.vanilla.MinecraftInstallInfo
 import gg.essential.installer.logging.Logging.logger
 import gg.essential.installer.metadata.BRAND
 import gg.essential.installer.metadata.DataProviderStrategy
 import gg.essential.installer.metadata.MetadataManager
 import gg.essential.installer.metadata.VERSION
 import gg.essential.installer.metadata.data.ModMetadata
+import gg.essential.installer.metadata.provider.ModVersionProvider
 import gg.essential.installer.minecraft.MCVersion
 import gg.essential.installer.modloader.Modloader
 import gg.essential.installer.modloader.ModloaderType
 import gg.essential.installer.platform.Platform
+import gg.essential.installer.util.getSha512Checksum
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToStream
+import java.io.File
+import java.io.InputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
@@ -67,6 +76,10 @@ object ModManager {
 
     private val availableVersions = mutableStateOf(mapOf<MCVersion, Map<ModloaderType, ModVersions?>>())
     private val modMetadata = mutableStateOf<ModMetadata?>(null)
+    private val modrinth
+        get() = MetadataManager.dataProviders.modVersionProviders.filterIsInstance<ModVersionProvider.Modrinth>()
+    val usesFixedProfile
+        get() = isNoModInstallMode() || modrinth.isNotEmpty()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -76,12 +89,17 @@ object ModManager {
     suspend fun loadModVersionsAndMetadata() {
         logger.info("Loading mod versions and metadata!")
 
-        if (isNoModInstallMode()) {
-            logger.warn("Running in no mod install mode! This means mod versions will not actually be loaded!")
-            MCVersion.refreshKnownMcVersions() // Hack, since this is otherwise refreshed after this method...
+        if (usesFixedProfile) {
+            require(isNoModInstallMode() || modrinth.size == MetadataManager.dataProviders.modVersionProviders.size) {
+                "Do not mix Modrinth projects with other mod providers."
+            }
+            logger.info("Using the configured Minecraft version and modloader.")
+            loadMetadata()
+            val metadata = requireNotNull(modMetadata.getUntracked()) { "Missing mod metadata." }
+            val mcVersion = requireNotNull(metadata.defaultMCVersion) { "Missing defaultMCVersion." }
+            val modloader = requireNotNull(metadata.defaultModloaderType?.modloader) { "Missing or unsupported defaultModloaderType." }
             val version = ModVersion("", "", DownloadInfo("", "", true))
-            val map = Modloader.entries.associate { it.type to ModVersions(version) }
-            availableVersions.set(MCVersion.knownVersions.filter { it >= MCVersion(1, 8, 9) }.getUntracked().associateWith { map })
+            availableVersions.set(mapOf(mcVersion to mapOf(modloader.type to ModVersions(version))))
             return
         }
 
@@ -215,11 +233,158 @@ object ModManager {
         return@memo if (availableModloaders.contains(ModloaderType.FABRIC.modloader)) ModloaderType.FABRIC.modloader else availableModloaders.first()
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
-    fun getInstallSteps(installInfo: InstallInfo): InstallSteps {
-        if (isNoModInstallMode()) {
-            return InstallSteps()
+    fun getInstallSteps(installInfo: InstallInfo, launcherSteps: InstallSteps = InstallSteps()): InstallSteps {
+        if (isNoModInstallMode()) return launcherSteps
+        val projects = modrinth
+        if (projects.isEmpty()) return InstallSteps.merge(launcherSteps, getLegacyInstallSteps(installInfo))
+
+        val previous = (installInfo as? InstallInfo.Edit<*>)?.existingInstallation?.mcVersion
+        val files = linkedMapOf<Path, ModVersionProvider.Modrinth.Selection>()
+        val downloads = projects.mapIndexed { index, provider ->
+            val temp = Platform.tempFolder / "mod-$index.jar"
+            downloadRequest(provider.projectSlugOrId, {
+                val selected = provider.resolve(installInfo.mcVersion, installInfo.modloader.type, previous)
+                check(files.values.none { it.download.name.equals(selected.download.name, true) }) {
+                    "Duplicate Modrinth file: ${selected.download.name}"
+                }
+                files[temp] = selected
+                selected.download
+            }, temp)
         }
+        return launcherSteps.copy(
+            downloadStep = Installation(listOfNotNull(launcherSteps.downloadStep) + downloads),
+            installStep = installationStep<Unit, Unit>("Installing $BRAND mods") {
+                if (installInfo is MinecraftInstallInfo && launcherSteps.installStep != null) {
+                    installInfo.launcher.checkProfile(installInfo)
+                    if (installInfo is MinecraftInstallInfo.New) {
+                        Files.createDirectories(installInfo.gameFolder.parent)
+                        Files.createDirectory(installInfo.gameFolder)
+                    }
+                }
+                installMods(installInfo, files, launcherSteps)
+            }
+        )
+    }
+
+    private suspend fun installMods(
+        installInfo: InstallInfo,
+        files: Map<Path, ModVersionProvider.Modrinth.Selection>,
+        launcherSteps: InstallSteps
+    ) = withContext(Dispatchers.IO) {
+        val folder = installInfo.gameFolder
+        val mods = Files.createDirectories(folder / "mods")
+        val targets = files.values.associate { it.download.name.lowercase() to it.download.checksums.sha512 }
+        val unchanged = mutableSetOf<String>()
+        val replace = mods.listDirectoryEntries().filter { path ->
+            val name = path.fileName.toString().lowercase()
+            val hashes = files.values.flatMap { it.knownFiles[name].orEmpty() }
+            if (!name.endsWith(".jar") || hashes.isEmpty()) return@filter false
+            check(Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) { "Unsafe mod path: $path" }
+            val hash = path.toFile().getSha512Checksum()
+            check(hash in hashes) { "A local file differs from Modrinth. Move it aside before updating: $path" }
+            if (hash == targets[name]) check(unchanged.add(name)) { "Duplicate mod file: $path" }
+            hash != targets[name]
+        }
+
+        val backup = Files.createTempDirectory(folder, ".$BRAND-update-")
+        val moved = mutableListOf<Path>()
+        val added = mutableListOf<Path>()
+        try {
+            for (path in replace) {
+                Files.move(path, backup / path.fileName)
+                moved.add(path)
+            }
+            for ((source, selection) in files) {
+                val name = selection.download.name
+                if (name.lowercase() in unchanged) continue
+                val path = mods / name
+                val staged = Files.createTempFile(backup, "new-", ".tmp")
+                Files.copy(source, staged, StandardCopyOption.REPLACE_EXISTING)
+                Files.move(staged, path)
+                added.add(path)
+            }
+            if (installInfo is MinecraftInstallInfo && launcherSteps.installStep != null) {
+                installProfileFiles(installInfo, added)
+            }
+            launcherSteps.installStep?.execute(Unit)?.getOrThrow()
+        } catch (e: Exception) {
+            for (path in added.asReversed()) runCatching { Files.deleteIfExists(path) }.onFailure { e.addSuppressed(it) }
+            for (path in moved) runCatching { Files.move(backup / path.fileName, path) }.onFailure { e.addSuppressed(it) }
+            runCatching { Files.delete(backup) }.onFailure { logger.warn("Update backup retained at $backup.", it) }
+            throw e
+        }
+        runCatching {
+            for (path in moved) Files.delete(backup / path.fileName)
+            Files.delete(backup)
+        }.onFailure { logger.warn("Could not clean up $backup.", it) }
+        Unit
+    }
+
+    private fun installProfileFiles(info: MinecraftInstallInfo, added: MutableList<Path>) {
+        fun copy(name: String, input: InputStream) {
+            if (info is MinecraftInstallInfo.Edit && name == "automodpack/automodpack-bootstrap.json") return
+            val parts = name.split('/')
+            require(parts.none { it.isEmpty() || it == "." || it == ".." || '\\' in it || ':' in it }) {
+                "Invalid profile path: $name"
+            }
+
+            var parent = info.gameFolder
+            for (part in parts.dropLast(1)) {
+                parent = parent / part
+                if (Files.notExists(parent, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.createDirectory(parent)
+                    added.add(parent)
+                }
+                check(Files.isDirectory(parent, LinkOption.NOFOLLOW_LINKS) && parent.toRealPath() == parent) {
+                    "Unsafe profile directory: $parent"
+                }
+            }
+            val target = parent / parts.last()
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                check(Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) { "Unsafe profile file: $target" }
+                return
+            }
+            Files.newOutputStream(target, StandardOpenOption.CREATE_NEW).use { output ->
+                added.add(target)
+                if (name != "options.txt") {
+                    input.copyTo(output)
+                    return
+                }
+
+                val original = info.launcher.launcherPath / name
+                val inherited: List<String> = try {
+                    if (Files.isRegularFile(original, LinkOption.NOFOLLOW_LINKS)) Files.readAllLines(original) else emptyList()
+                } catch (e: java.io.IOException) {
+                    logger.warn("Could not read launcher settings, using profile defaults.", e)
+                    emptyList()
+                }
+                val defaults = input.bufferedReader().readLines().associateByTo(linkedMapOf()) { it.substringBefore(':') }
+                if (inherited.any { it.startsWith("version:") }) defaults.remove("version")
+                val lines = inherited.filterNot { it.substringBefore(':') in defaults } + defaults.values
+                output.write(lines.joinToString("\n", postfix = "\n").toByteArray())
+            }
+        }
+
+        val source = File(javaClass.protectionDomain.codeSource.location.toURI())
+        if (source.isFile) {
+            ZipFile(source).use { jar ->
+                for (entry in jar.entries()) {
+                    if (entry.isDirectory || !entry.name.startsWith("profile/")) continue
+                    jar.getInputStream(entry).use { copy(entry.name.removePrefix("profile/"), it) }
+                }
+            }
+        } else {
+            val root = File(javaClass.getResource("/profile/")?.toURI() ?: return).toPath()
+            Files.walk(root).use { paths ->
+                paths.filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }.forEach { path ->
+                    Files.newInputStream(path).use { copy(root.relativize(path).toFile().invariantSeparatorsPath, it) }
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun getLegacyInstallSteps(installInfo: InstallInfo): InstallSteps {
         val modVersion = installInfo.modVersion
         val downloadInfo = modVersion.downloadInfo
         val filename = if (modVersion.version.isBlank()) "$BRAND-${installInfo.mcVersion}.jar" else "$BRAND-${modVersion.version}-${installInfo.mcVersion}.jar"
@@ -230,7 +395,7 @@ object ModManager {
         return InstallSteps(
             prepareStep = null,
             // We assume mods are large files if no size was provided
-            downloadStep = downloadRequest(BRAND, downloadInfo, tempPath),
+            downloadStep = downloadRequest(downloadInfo, tempPath),
             installStep = installationStep<Unit, Unit>(installStepName) {
                 logger.info("Making sure $modsFolder exists")
                 Files.createDirectories(modsFolder)

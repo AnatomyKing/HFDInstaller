@@ -30,7 +30,8 @@ import gg.essential.installer.metadata.BRAND
  * Page to select an installation to modify, or create a new one
  */
 class ChooseInstallationPage<I : Installation, NI : InstallInfo.New, EI : InstallInfo.Edit<I>>(
-    val launcher: Launcher<I, NI, EI>
+    val launcher: Launcher<I, NI, EI>,
+    private val profiles: List<I>? = null,
 ) : InstallerPage() {
 
     override val titleAndBody = stateOf<LayoutDslComponent>(object : LayoutDslComponent {
@@ -40,7 +41,7 @@ class ChooseInstallationPage<I : Installation, NI : InstallInfo.New, EI : Instal
             Select an
             installation.
             """,
-                """
+                if (profiles != null) "Select the $BRAND installation to update." else """
             Select the installation you want to add
             $BRAND to. You can also create a new one.
             """
@@ -50,6 +51,12 @@ class ChooseInstallationPage<I : Installation, NI : InstallInfo.New, EI : Instal
 
     override fun LayoutScope.layoutPage() {
         box(Modifier.width(320f).fillHeight().alignTopRight()) {
+            if (profiles != null) {
+                topRightScroller {
+                    profiles.forEach { installationButton(it) }
+                }
+                return@box
+            }
             topRightButton(stateOf("New Installation"), stateOf(ButtonStyle.BLUE)) {
                 PageHandler.navigateTo(InstallationPage(launcher))
             }
@@ -63,7 +70,7 @@ class ChooseInstallationPage<I : Installation, NI : InstallInfo.New, EI : Instal
     }
 
     private fun LayoutScope.installationButton(installation: I) {
-        val supported = installation.isSupported
+        val supported = if (profiles != null) stateOf(true) else installation.isSupported
         val nameColor = supported.map { if (it) InstallerPalette.TEXT else InstallerPalette.TEXT_DISABLED }
         val versionColor = supported.map { if (it) InstallerPalette.TEXT_DARK else InstallerPalette.TEXT_ERROR_DISABLED }
         val tooltipModifier = Modifier.whenTrue(
@@ -78,7 +85,8 @@ class ChooseInstallationPage<I : Installation, NI : InstallInfo.New, EI : Instal
         button(stateOf(ButtonStyle.GRAY), Modifier.width(320f).height(48f) then tooltipModifier, disabled = !supported) {
             row(Modifier.fillWidth(padding = 16f), Arrangement.spacedBy(16f, FloatPosition.START)) {
                 box(Modifier.width(174f)) {
-                    installerBoldText(installation.name, Modifier.color(nameColor).alignHorizontal(Alignment.Start), truncateIfTooSmall = true, showTooltipForTruncatedText = true)
+                    val label = if (profiles != null) installation.gameFolder.fileName.toString() else installation.name
+                    installerBoldText(label, Modifier.color(nameColor).alignHorizontal(Alignment.Start), truncateIfTooSmall = true, showTooltipForTruncatedText = true)
                 }
                 box(Modifier.fillRemainingWidth()) {
                     installerText(installation.versionString, Modifier.color(versionColor).alignHorizontal(Alignment.Start), truncateIfTooSmall = true, showTooltipForTruncatedText = true)

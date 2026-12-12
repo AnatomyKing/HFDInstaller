@@ -1,0 +1,6 @@
+version:5023
+tutorialStep:none
+joinedFirstServer:true
+narrator:0
+onboardAccessibility:false
+skipMultiplayerWarning:true

@@ -60,7 +60,7 @@ private var requestShutdown = false
 
 fun isDebug() = debug
 
-fun isNoModInstallMode() = noModInstall
+fun isNoModInstallMode() = noModInstall || MetadataManager.dataProviders.modVersionProviders.isEmpty()
 
 fun main(args: Array<String>) {
     // Most important things to be loaded before anything else is run
@@ -76,6 +76,7 @@ fun main(args: Array<String>) {
                 // More important stuff we need loaded before opening the installer
                 coroutineScope {
                     MetadataManager.loadDataProviders()
+                    ModManager.loadModVersionsAndMetadata()
                     logger.info("Installer version: ${MetadataManager.installer.version}")
                     // Update the name once metadata is loaded
                     withContext(Dispatchers.Glfw) {
@@ -98,9 +99,12 @@ fun main(args: Array<String>) {
             // Less important stuff that can refresh as the installer is opening
             launch {
                 val time = measureTime {
-                    ModManager.loadModVersionsAndMetadata()
                     MCVersion.refreshKnownMcVersions() // First, we load known MC versions
-                    ModloaderType.entries.forEach { it.modloader?.setup() } // Then we load modloader versions
+                    if (ModManager.usesFixedProfile) {
+                        ModManager.getSuggestedModloader().getUntracked()?.setup()
+                    } else {
+                        ModloaderType.entries.forEach { it.modloader?.setup() }
+                    }
                     Launchers.loadInstallations() // And then we load the installations
                     Fonts.loadFallback()
                 }
@@ -109,11 +113,11 @@ fun main(args: Array<String>) {
 
             UMinecraft.guiScale = scaleFactor * (UResolution.viewportWidth / UResolution.windowWidth)
 
-            if (MetadataManager.latestVersionDownloadURL != null || isDebug()) {
+            if (MetadataManager.latestVersionDownloadURL != null) {
                 displayScreen(window, 688, 344, PageHandler.createUpdateScreen())
             }
 
-            if (Platform.current().hasOldInstaller() || isDebug()) {
+            if (!ModManager.usesFixedProfile && (Platform.current().hasOldInstaller() || isDebug())) {
                 displayScreen(window, 688, 344, PageHandler.createUninstallScreen())
             }
 

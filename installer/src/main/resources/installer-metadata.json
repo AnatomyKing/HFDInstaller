@@ -1,11 +1,11 @@
 {
-    "brand": "Essential",
-    "name": "Essential Installer",
+    "brand": "HarambeFD",
+    "name": "HarambeFD Installer",
     "version": "${version}",
     "urls": {
         "info": "https://essential.gg",
         "support": "https://discord.com/invite/essential",
-        "update": "https://installer.essential.gg/v1/installer/latest",
+        "update": null,
         "fallbackFont": "https://github.com/satbyy/go-noto-universal/releases/download/v7.0/GoNotoCurrent-Regular.ttf",
         "forge": "https://files.minecraftforge.net",
         "forgeInstaller": "https://maven.minecraftforge.net/net/minecraftforge/forge/{fullModloaderVersion}/forge-{fullModloaderVersion}-installer.jar",

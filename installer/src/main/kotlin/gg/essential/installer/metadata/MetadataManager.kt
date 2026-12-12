@@ -23,6 +23,7 @@ import gg.essential.installer.metadata.data.ModloaderMetadata
 import gg.essential.installer.minecraft.MCVersion
 import gg.essential.installer.modloader.ModloaderType
 import io.ktor.http.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -76,8 +77,13 @@ object MetadataManager {
 
         val currentVersion = MajorMinorPatchVersion.from(installerMetadataInternal.version)
         val updateURL = installerMetadataInternal.urls.update
-        if (!updateURL.isNullOrBlank()) {
-            if (currentVersion != null) {
+        if (updateURL.isNullOrBlank()) {
+            logger.info("Not checking for updates since no update URL was provided!")
+        } else if (currentVersion == null) {
+            logger.warn("Not checking for updates since the current version could not be parsed! {}", installerMetadataInternal.version)
+        } else {
+            try {
+                require(updateURL.startsWith("https://")) { "Installer updates require HTTPS." }
                 val response = httpGet(updateURL)
                 if (response.status.isSuccess()) {
                     latestVersionDownloadURL = response.decode<InstallerVersions>(json).downloads.firstNotNullOfOrNull { (platform, version) ->
@@ -87,22 +93,16 @@ object MetadataManager {
                         logger.info("Current latest version: {}", latestVersion)
                         if (latestVersion == null || currentVersion >= latestVersion)
                             return@firstNotNullOfOrNull null
-                        logger.info("We found a newer version {} downloadable from {}", latestVersion, version.url.encodeURLPath())
-                        try {
-                            URI.create(version.url.encodeURLPath())
-                        } catch (e: Exception) {
-                            logger.warn("Error when parsing url ${version.url.encodeURLPath()}", e)
-                            null
-                        }
+                        URI.create(version.url).takeIf { it.scheme == "https" && it.host != null }
                     }
                 } else {
                     logger.warn("Error checking for updates, got response: $response")
                 }
-            } else {
-                logger.warn("Not checking for updates since the current version could not be parsed! {}", installerMetadataInternal.version)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.warn("Unable to check for a newer installer.", e)
             }
-        } else {
-            logger.info("Not checking for updates since no update URL was provided!")
         }
 
         modloaderMetadataInternal = when (dataProviders.modloaderMetadataProviderStrategy) {
@@ -113,6 +113,7 @@ object MetadataManager {
                         map = provider.getMetadata()
                         break
                     } catch (e: Exception) {
+                        if (dataProviders.modloaderMetadataProviders.size == 1) throw e
                         logger.warn("Error getting modloader metadata from ${provider.type} $provider!", e)
                     }
                 }
@@ -130,6 +131,7 @@ object MetadataManager {
                             }
                         }
                     } catch (e: Exception) {
+                        if (dataProviders.modloaderMetadataProviders.size == 1) throw e
                         logger.warn("Error getting modloader metadata from ${provider.type} $provider!", e)
                     }
                 }

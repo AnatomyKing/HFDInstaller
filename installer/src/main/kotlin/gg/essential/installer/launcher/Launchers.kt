@@ -29,6 +29,8 @@ import kotlinx.coroutines.withContext
  */
 object Launchers {
 
+    val supportedTypes = listOf(LauncherType.VANILLA)
+
     private val launchersMutable = mutableListStateOf<Pair<LauncherType, Result<Launcher<*, *, *>>>>()
 
     val launcherResults: ListState<Pair<LauncherType, Result<Launcher<*, *, *>>>> = launchersMutable
@@ -38,7 +40,7 @@ object Launchers {
     suspend fun detectLaunchers() {
         Logging.logger.info("Detecting launchers!")
         val launchers = withContext(Dispatchers.IO) {
-            LauncherType.entries.map { launcherType -> launcherType to launcherType.detect().also { Logging.logger.info("Detecting $launcherType: $it") } }
+            supportedTypes.map { launcherType -> launcherType to launcherType.detect().also { Logging.logger.info("Detecting $launcherType: $it") } }
         }
         withContext(Dispatchers.Main) {
             launchersMutable.setAll(launchers)

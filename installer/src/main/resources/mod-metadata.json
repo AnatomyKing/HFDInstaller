@@ -1,5 +1,5 @@
 {
-    "defaultMCVersion": null,
-    "defaultModloaderType": null,
+    "defaultMCVersion": "26.3",
+    "defaultModloaderType": "NEOFORGE",
     "promotedMCVersions": []
 }

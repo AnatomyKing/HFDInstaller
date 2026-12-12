@@ -16,6 +16,7 @@
 package gg.essential.installer.launcher.vanilla
 
 import gg.essential.installer.launcher.InstallInfo
+import gg.essential.installer.metadata.BRAND
 import gg.essential.installer.minecraft.MCVersion
 import gg.essential.installer.mod.ModVersion
 import gg.essential.installer.modloader.MinecraftVersionProfileId
@@ -27,6 +28,7 @@ import kotlin.io.path.div
 
 interface MinecraftInstallInfo : InstallInfo {
     override val launcher: MinecraftLauncher
+    override val defaultName: String get() = BRAND
 
     val versionProfileId: MinecraftVersionProfileId
     val versionProfileTempPath: Path
@@ -65,7 +67,7 @@ interface MinecraftInstallInfo : InstallInfo {
 
         ) : MinecraftInstallInfo, InstallInfo.Edit<MinecraftInstallation> {
 
-        override val versionProfileId = if (updateModloader) modloader.getMinecraftVersionProfileId(mcVersion, modloaderVersion) else existingInstallation.data.lastVersionId
+        override val versionProfileId = if (updateModloaderVersion) modloader.getMinecraftVersionProfileId(mcVersion, modloaderVersion) else existingInstallation.data.lastVersionId
 
         val oldGameDir = existingInstallation.data.gameDir
         val oldGameFolder = existingInstallation.gameFolder
